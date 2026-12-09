@@ -37,7 +37,7 @@ This is a Hammerspoon 2 Spoon in plain JavaScript (`// @ts-check`, no build step
 
 ## Configuration
 
-Defaults are `DEFAULTS` in `lib/config.js`. Overrides are passed to `start(overrides)` from the Hammerspoon config; `merge` is shallow, so a list such as `titleDenylistPatterns` replaces the default list. `validate` runs in `start()`, and an invalid config logs the problems and starts nothing. (Hammerspoon 2 gives a Spoon no documented way to find its own directory, so there is no `config.local` file.)
+Defaults are `DEFAULTS` in `lib/config.js`. Overrides are passed to `start(overrides)` from the Hammerspoon config; `merge` is shallow, so a list such as `titleDenylistPatterns` replaces the default list. `validate` runs in `start()`, and an invalid config logs the problems and starts nothing.
 
 ## Conventions
 
