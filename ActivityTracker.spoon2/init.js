@@ -67,16 +67,22 @@ class ActivityTracker {
   }
 
   /**
-   * Runs a callback so that an exception goes to the diagnostic log and the
-   * console instead of into Hammerspoon.
+   * Runs a callback so that an exception, or the rejection of the promise it
+   * returns, goes to the diagnostic log and the console instead of into
+   * Hammerspoon.
    * @param {string} what
-   * @param {() => void} fn
+   * @param {() => void | Promise<void>} fn
    */
   guard(what, fn) {
-    try { fn() } catch (e) {
+    /** @param {unknown} e */
+    const report = e => {
       console.log(`[ActivityTracker] ${what}: ${e}`)
       this.writer?.diag(`${what} failed: ${e}`)
     }
+    try {
+      const result = fn()
+      if (result instanceof Promise) result.catch(report)
+    } catch (e) { report(e) }
   }
 
   /**
@@ -178,8 +184,6 @@ class ActivityTracker {
         if (ev.type === 'idle_start') this.emit('idle_start', [['idle_started_at', ev.ts]], ev.ts)
         else this.emit('active_resumed', [['resumed_at', ev.ts]], ev.ts)
       }
-    } catch (e) {
-      this.writer?.diag(`idle sample failed: ${e}`)
     } finally {
       this.idleSampleInFlight = false
     }
@@ -234,8 +238,8 @@ class ActivityTracker {
 
   startTimers() {
     this.timers.push(
-      hs.timer.doEvery(this.config.pollIntervalSeconds, () => { void this.idleTick() }),
-      hs.timer.doEvery(this.config.heartbeatIntervalSeconds, () => { void this.heartbeat() }),
+      hs.timer.doEvery(this.config.pollIntervalSeconds, () => this.guard('idle sample', () => this.idleTick())),
+      hs.timer.doEvery(this.config.heartbeatIntervalSeconds, () => this.guard('heartbeat', () => this.heartbeat())),
     )
   }
 
@@ -268,7 +272,7 @@ class ActivityTracker {
     this.replayState(ts)
     this.startWatchers()
     this.startTimers()
-    void this.idleTick()
+    this.guard('idle sample', () => this.idleTick())
     console.log(`[ActivityTracker] started; logDir=${config.logDir}`)
     return this
   }

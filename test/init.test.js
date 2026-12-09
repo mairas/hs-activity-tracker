@@ -20,10 +20,14 @@ const stub = {
   /** @type {{ code: string, message: string } | null} */
   lastError: null,
   fsyncSucceeds: true,
+  ioregFails: false,
 }
 
 const hsStub = {
-  task: { runAsync: async () => ({ exitCode: 0, stdout: stub.ioregStdout, stderr: '' }) },
+  task: { runAsync: async () => {
+    if (stub.ioregFails) throw new Error('ioreg failed')
+    return { exitCode: 0, stdout: stub.ioregStdout, stderr: '' }
+  } },
   application: { frontmost: () => stub.frontmost(), on() {}, off() {} },
   windowfilter: { create: () => ({ on() {}, off() {} }) },
   power: { on() {}, off() {} },
@@ -85,6 +89,13 @@ function diagLines() {
   return fs.existsSync(file) ? fs.readFileSync(file, 'utf8').split('\n').filter(Boolean) : []
 }
 
+/** @param {number} seconds */
+function fireTimer(seconds) {
+  const timer = stub.timers.find(t => t.seconds === seconds)
+  assert.ok(timer, `no timer every ${seconds} s`)
+  timer.fn()
+}
+
 beforeEach(() => {
   tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'tracker-init-'))
   stub.ioregStdout = IOREG_WITH_IDLE
@@ -92,6 +103,7 @@ beforeEach(() => {
   stub.timers = []
   stub.lastError = null
   stub.fsyncSucceeds = true
+  stub.ioregFails = false
 })
 
 afterEach(() => {
@@ -151,4 +163,24 @@ test('a write that succeeds is not reported as failed when fsync fails', async (
   await settle()
   assert.deepEqual(events().map(e => e.type), ['tracker', 'idle_start'])
   assert.deepEqual(diagLines(), [])
+})
+
+test('an exception in the heartbeat body goes to the diagnostic log', async () => {
+  start()
+  await settle()
+  stub.frontmost = () => { throw new Error('boom') }
+  fireTimer(300)
+  await settle()
+  assert.ok(diagLines().some(l => /heartbeat failed: Error: boom/.test(l)), diagLines().join('\n'))
+})
+
+test('a failed idle sample is logged and the next tick samples again', async () => {
+  stub.ioregFails = true
+  start()
+  await settle()
+  assert.ok(diagLines().some(l => /idle sample failed: Error: ioreg failed/.test(l)), diagLines().join('\n'))
+  stub.ioregFails = false
+  fireTimer(15)
+  await settle()
+  assert.deepEqual(events().map(e => e.type), ['tracker', 'idle_start'])
 })
