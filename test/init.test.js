@@ -19,6 +19,7 @@ const stub = {
   timers: [],
   /** @type {{ code: string, message: string } | null} */
   lastError: null,
+  fsyncSucceeds: true,
 }
 
 const hsStub = {
@@ -50,7 +51,7 @@ const hsStub = {
       return {
         /** @param {string} text */
         write(text) { fs.writeSync(fd, text); return true },
-        flush() { return true },
+        flush() { return stub.fsyncSucceeds },
         /** @param {number} m */
         setPermissions(m) { fs.fchmodSync(fd, m); return true },
         close() { fs.closeSync(fd); return true },
@@ -90,6 +91,7 @@ beforeEach(() => {
   stub.frontmost = () => null
   stub.timers = []
   stub.lastError = null
+  stub.fsyncSucceeds = true
 })
 
 afterEach(() => {
@@ -141,4 +143,12 @@ test('an open failure without hs.fs.lastError logs unknown error', async () => {
     hsStub.fs.open = open
   }
   assert.match(diagLines()[0], /cannot open \S+\.jsonl: unknown error$/)
+})
+
+test('a write that succeeds is not reported as failed when fsync fails', async () => {
+  stub.fsyncSucceeds = false
+  start()
+  await settle()
+  assert.deepEqual(events().map(e => e.type), ['tracker', 'idle_start'])
+  assert.deepEqual(diagLines(), [])
 })

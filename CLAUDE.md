@@ -30,7 +30,7 @@ This is a Hammerspoon 2 Spoon in plain JavaScript (`// @ts-check`, no build step
 
 ### Event schema invariants worth preserving
 
-- One JSON object per line, UTF-8, `\n`-terminated, no pretty printing. `io.write` + `flush` on every event (crash safety > throughput).
+- One JSON object per line, UTF-8, `\n`-terminated, no pretty printing. Each event is written unbuffered as it happens (crash safety > throughput); no per-event `fsync`.
 - All timestamps are UTC ISO-8601 with `Z` and millisecond precision. Local-time rendering is an analysis-stage concern.
 - Denylisted titles are set to `null`, never omitted — absent fields would be ambiguous.
 - Every JSONL file must be analyzable in isolation: it opens with a `tracker` lifecycle line followed by state replay (`app_focus`, `window_focus`, `idle_start` if applicable), and ideally closes with a matching `tracker stopped`/`reloaded`/`day_rotated`.

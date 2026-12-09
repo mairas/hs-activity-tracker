@@ -40,7 +40,7 @@ const hsFileOps = {
     }
     file.setPermissions(mode)
     return {
-      write: text => file.write(text) && file.flush(),
+      write: text => file.write(text),
       close: () => { file.close() },
     }
   },

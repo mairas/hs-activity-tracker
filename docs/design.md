@@ -15,7 +15,7 @@ A single Hammerspoon 2 Spoon, loaded from the config's `init.js`:
 - **Components (internal):**
   - **Watchers** — thin wrappers around `hs.application.on("didActivate")`, an `hs.windowfilter`, and `hs.power.on`. Each translates OS callbacks into normalized event records and hands them to the writer.
   - **Idle detector** — an `hs.timer` ticking every 15s that reads the HID idle time and runs the idle-state machine (see *Idle handling* below), and a second timer for the liveness heartbeat every 5 minutes.
-  - **Writer** — owns the open JSONL file handle. Formats events, flushes on every write, rotates by UTC date.
+  - **Writer** — owns the open JSONL file handle. Formats events, writes each one unbuffered, rotates by UTC date.
 - **Pure boundary:** formatting, denylist matching, the idle state machine, config validation, `ioreg` parsing and the writer's rotation logic live in `lib/` modules that use nothing from `hs.*` and are unit-tested with `node --test`. Only `init.js` touches Hammerspoon APIs.
 
 **Idle time source:** Hammerspoon 2 has no `idleTime()`. Each sample runs `ioreg -c IOHIDSystem -d 1 -r` through `hs.task` and reads `HIDIdleTime`, nanoseconds since the last keyboard, mouse or trackpad input (the counter `idleTime()` read in Hammerspoon 1). A sample takes about 20 ms. Below, `idleTime()` means this value in seconds.
@@ -110,7 +110,7 @@ tracker.log    # diagnostic log (errors, rotation events) — not the event stre
 
 **Write discipline:**
 - `\n`-terminated JSON, no pretty printing.
-- Write and flush on every event. Crash safety beats throughput at this volume.
+- Write every event straight to the file: `HSFile` writes are unbuffered, so a crash loses nothing already written. No `fsync` per event; that would block the main thread for durability against power loss only.
 - Append mode (`"a"`); safe across reloads.
 
 **Retention:** none in v1. ~1–5 MB/day uncompressed; ~1–2 GB/year worst case. Compression of old files can be added later.
