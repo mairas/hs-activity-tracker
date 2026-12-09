@@ -1,4 +1,5 @@
-config.local.lua
+node_modules/
+hammerspoon.d.ts
 *.log
 .DS_Store
-.luarocks/
+__pycache__/

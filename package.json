@@ -1,0 +1,11 @@
+{
+  "name": "hs-activity-tracker",
+  "version": "0.2.0",
+  "private": true,
+  "description": "Hammerspoon 2 Spoon that records macOS activity to a JSONL log",
+  "license": "MIT",
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "typescript": "^7.0.2"
+  }
+}

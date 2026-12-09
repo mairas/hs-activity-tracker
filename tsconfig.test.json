@@ -1,0 +1,7 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "types": ["node"]
+  },
+  "include": ["ActivityTracker.spoon2/lib/**/*.js", "test/**/*.js"]
+}
