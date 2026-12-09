@@ -1,7 +1,9 @@
 {
   "extends": "./tsconfig.json",
   "compilerOptions": {
-    "types": ["node"]
+    "types": ["node"],
+    // hammerspoon.d.ts and @types/node both declare `console`.
+    "skipLibCheck": true
   },
-  "include": ["ActivityTracker.spoon2/lib/**/*.js", "test/**/*.js"]
+  "include": ["hammerspoon.d.ts", "ActivityTracker.spoon2/**/*.js", "test/**/*.js"]
 }
