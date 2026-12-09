@@ -126,3 +126,38 @@ test('drops the event and logs to the diagnostic log when the file cannot be ope
   assert.match(diag, /cannot open .*2026-05-20\.jsonl/)
   assert.match(diag, /dropping event tracker/)
 })
+
+test('a write the handle reports as failed returns false and logs write failed', () => {
+  /** @type {import('../ActivityTracker.spoon2/lib/writer.js').FileOps} */
+  const failingWrites = {
+    ensureDir: nodeOps.ensureDir,
+    openAppend(file, fileMode) {
+      const opened = nodeOps.openAppend(file, fileMode)
+      if (typeof opened === 'string' || file.endsWith('tracker.log')) return opened
+      return { write: () => false, close: opened.close }
+    },
+  }
+  w = makeWriter({ ops: failingWrites })
+  assert.equal(w.write(DAY1, 'tracker', [['event', 'started']]), false)
+  w.close()
+  assert.match(fs.readFileSync(`${tmp}/tracker.log`, 'utf8'), /write failed \(tracker\)/)
+})
+
+test('an open failure at rotation closes day 1, drops the event, and reopens later', () => {
+  w.write(DAY1, 'app_focus', [['app', 'X']])
+  fs.mkdirSync(`${tmp}/events/2026-05-21.jsonl`)
+  assert.equal(w.write(DAY2, 'app_focus', [['app', 'Dropped']]), false)
+
+  const day1 = lines('2026-05-20') ?? []
+  assert.ok(day1.at(-1)?.includes('"event":"day_rotated"'))
+  const diag = fs.readFileSync(`${tmp}/tracker.log`, 'utf8')
+  assert.match(diag, /cannot open .*2026-05-21\.jsonl/)
+  assert.match(diag, /dropping event app_focus/)
+
+  fs.rmdirSync(`${tmp}/events/2026-05-21.jsonl`)
+  assert.equal(w.write(DAY2 + 60, 'app_focus', [['app', 'Y']]), true)
+  const day2 = lines('2026-05-21') ?? []
+  assert.equal(day2.length, 1)
+  assert.ok(day2[0].includes('"app":"Y"'))
+  assert.equal(lines('2026-05-20')?.length, day1.length)
+})
