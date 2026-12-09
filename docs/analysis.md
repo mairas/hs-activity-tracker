@@ -160,7 +160,8 @@ These tripped up the first analysis pass; respect them or the numbers lie.
 - **`idle_seconds` in heartbeats is the ground truth idle clock.** Heartbeats fire
   every 5 minutes carrying the true `idleTime()` and the focused app — useful as an
   independent cross-check on the idle-event reconstruction, and to tell "tracker
-  quiet" from "tracker dead".
+  quiet" from "tracker dead". Since the Hammerspoon 2 port, `idle_seconds` is
+  `null` in a heartbeat whose idle sample failed; skip those.
 - **Files rotate at UTC midnight, but you'll want local-time days.** Sessions are
   grouped by the *local* date of their start. A late-night session can therefore
   live in one UTC file but read as the previous local day, or vice versa. Loading

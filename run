@@ -16,23 +16,33 @@ if [[ $0 != $PROJECT_ROOT && $PROJECT_ROOT != "" ]]; then
 fi
 readonly PROJECT_ROOT=$(pwd)
 
+readonly HS_TYPES="/Applications/Hammerspoon 2.app/Contents/Resources/hammerspoon.d.ts"
+
 ################################################################################
 # Setup Commands
 
-function deps {
-  #@ Install Lua 5.4, luarocks (Homebrew) and busted (into .luarocks/)
+function setup {
+  #@ Install dev dependencies and link the Hammerspoon 2 type definitions
   #@ Category: Setup
-  brew install lua@5.4 luarocks
-  luarocks --lua-version 5.4 --lua-dir "$(brew --prefix lua@5.4)" install --tree=.luarocks busted
+  npm install
+  ln -sfn "$HS_TYPES" hammerspoon.d.ts
 }
 
 ################################################################################
 # Quality Commands
 
 function test {
-  #@ Run busted tests
+  #@ Run the unit tests
   #@ Category: Quality
-  .luarocks/bin/busted
+  node --test 'test/**/*.test.js'
+  python3 analysis/test_app_usage.py
+}
+
+function check {
+  #@ Type-check the Spoon and the tests
+  #@ Category: Quality
+  npx tsc -p tsconfig.json
+  npx tsc -p tsconfig.test.json
 }
 
 ################################################################################
