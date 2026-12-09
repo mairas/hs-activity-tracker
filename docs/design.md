@@ -43,7 +43,7 @@ All timestamps are **UTC**, ISO 8601 with `Z` suffix, millisecond precision. Raw
 
 ### Title denylist
 
-`window_focus` and `window_title` events for apps on the denylist set `title` to `null` (do not omit; absent fields are ambiguous). Default denylist: 1Password, system password prompts, and titles containing `"Private Browsing"` or `"Incognito"`. Tunable via config.
+`window_focus` and `window_title` events for apps on the denylist set `title` to `null` (do not omit; absent fields are ambiguous). Default denylist: the system password prompt (`com.apple.SecurityAgent`) and titles matching `"Private Browsing"` or `"Incognito"`. Tunable via config.
 
 ### Switch-event semantics
 
