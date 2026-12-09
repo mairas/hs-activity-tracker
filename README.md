@@ -46,4 +46,4 @@ Denylist patterns are JavaScript regular-expression sources.
 ./run help    # list commands
 ```
 
-The Spoon is plain JavaScript with `// @ts-check`; there is no build step. Unit tests cover the pure modules in `ActivityTracker.spoon2/lib/`. `init.js`, the only file using `hs.*`, is verified by running through the scenarios in [docs/design.md](docs/design.md) (see *Testing*).
+The Spoon is plain JavaScript with `// @ts-check`; there is no build step. Unit tests cover the pure modules in `ActivityTracker.spoon2/lib/`, and `init.js`, the only file using `hs.*`, under a stub `hs`. What the stub cannot show is verified by running through the scenarios in [docs/design.md](docs/design.md) (see *Testing*).

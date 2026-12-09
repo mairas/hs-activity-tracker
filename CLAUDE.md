@@ -16,7 +16,7 @@ There is no CI; correctness rests on the tests, the type check and the manual sc
 
 ## Architecture
 
-This is a Hammerspoon 2 Spoon in plain JavaScript (`// @ts-check`, no build step). The only file that touches `hs.*` is `ActivityTracker.spoon2/init.js`. Everything under `ActivityTracker.spoon2/lib/` is pure and unit-tested with `node --test`, which cannot load `hs.*`. Put testable logic (state machines, formatters, matchers) in `lib/` and keep `init.js` as the glue that wires watchers and timers to writer calls.
+This is a Hammerspoon 2 Spoon in plain JavaScript (`// @ts-check`, no build step). The only file that touches `hs.*` is `ActivityTracker.spoon2/init.js`. Everything under `ActivityTracker.spoon2/lib/` is pure and unit-tested with `node --test`, which has no `hs.*`; `test/init.test.js` runs `init.js` under a stub `hs` whose file API writes through Node's `fs`. Put testable logic (state machines, formatters, matchers) in `lib/` and keep `init.js` as the glue that wires watchers and timers to writer calls.
 
 - `init.js` exports one `ActivityTracker` instance: `start(overrides)`, `stop(event)`, and `shutdown(reason)`, which `hs.spoons` calls before a reload (`tracker reloaded`) or quit (`tracker stopped`). It wires `hs.application.on('didActivate')`, an `hs.windowfilter` (`windowFocused`, `windowTitleChanged`) and `hs.power.on`, runs the idle and heartbeat timers, and replays state. Watcher and timer callbacks go through `guard`, which sends exceptions and promise rejections to the diagnostic log and the console.
 - Idle time comes from `ioreg -c IOHIDSystem` (`HIDIdleTime`), run through `hs.task` on each poll, because Hammerspoon 2 has no `hs.host.idleTime()`. `lib/ioreg.js` parses it.
@@ -41,5 +41,5 @@ Defaults are `DEFAULTS` in `lib/config.js`. Overrides are passed to `start(overr
 
 ## Conventions
 
-- Tests live in `test/`, named `<module>.test.js`, and `require` the modules from `ActivityTracker.spoon2/lib/`.
+- Tests live in `test/`, named `<module>.test.js`, and `require` the modules from `ActivityTracker.spoon2/` (`init.test.js` for `init.js`). `tsconfig.test.json` includes `hammerspoon.d.ts` with `skipLibCheck`, because it and `@types/node` both declare `console`.
 - The `./run` script is the convention used across hatlabs/mairas repos: bash dispatcher, `#@ Description` / `#@ Category:` docstrings, awk-based help auto-generation. Match this style when adding commands.

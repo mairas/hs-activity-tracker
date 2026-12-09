@@ -168,7 +168,7 @@ The `tracker` event preceding the replayed state lines signals to consumers that
 
 ## Testing
 
-**Unit tests** (`node --test`, `./run test`) cover the `lib/` modules: event formatting, the idle state machine over synthetic `(now, idleTime)` samples, the title debounce, denylist matching, config validation, `ioreg` parsing, and the writer (permissions, rotation, replay ordering, open failures) against a temporary directory.
+**Unit tests** (`node --test`, `./run test`) cover the `lib/` modules: event formatting, the idle state machine over synthetic `(now, idleTime)` samples, the title debounce, denylist matching, config validation, `ioreg` parsing, and the writer (permissions, rotation, replay ordering, open and write failures) against a temporary directory. `init.js` runs under a stub `hs` for the idle tick, open-failure messages, exceptions in timer bodies, and the `tracker reloaded`/`stopped` ending.
 
 **Integration testing (manual):** with `tail -f` on the current JSONL file, switch apps and windows, change a window title, go idle and come back, lock and unlock the screen, and reload the config; each should produce the events in *Event schema*, and the reload should end with `tracker reloaded` followed by `tracker started` and the replay.
 
