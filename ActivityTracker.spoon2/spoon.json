@@ -1,0 +1,8 @@
+{
+  "name": "ActivityTracker",
+  "version": "0.2.0",
+  "author": "Matti Airas",
+  "description": "Records macOS application, window and idle activity to a JSONL event log",
+  "homepage": "https://github.com/mairas/hs-activity-tracker",
+  "license": "MIT"
+}
