@@ -64,8 +64,17 @@ function validate(config) {
   for (const key of /** @type {const} */ (['logDir', 'diagnosticLog'])) {
     if (typeof config[key] !== 'string' || config[key] === '') errors.push(`${key} must be a non-empty string`)
   }
-  for (const p of config.titleDenylistPatterns) {
-    try { new RegExp(p) } catch { errors.push(`titleDenylistPatterns: invalid pattern ${JSON.stringify(p)}`) }
+  /** @param {unknown} v */
+  const isStringArray = v => Array.isArray(v) && v.every(item => typeof item === 'string')
+  if (!isStringArray(config.titleDenylistBundleIds)) {
+    errors.push('titleDenylistBundleIds must be an array of strings')
+  }
+  if (!isStringArray(config.titleDenylistPatterns)) {
+    errors.push('titleDenylistPatterns must be an array of strings')
+  } else {
+    for (const p of config.titleDenylistPatterns) {
+      try { new RegExp(p) } catch { errors.push(`titleDenylistPatterns: invalid pattern ${JSON.stringify(p)}`) }
+    }
   }
   return errors
 }
