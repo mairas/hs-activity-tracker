@@ -22,7 +22,7 @@ This is a Hammerspoon 2 Spoon in plain JavaScript (`// @ts-check`, no build step
 - Idle time comes from `ioreg -c IOHIDSystem` (`HIDIdleTime`), run through `hs.task` on each poll, because Hammerspoon 2 has no `hs.host.idleTime()`. `lib/ioreg.js` parses it.
 - `lib/writer.js` owns the open event file: lazy open, UTC daily rotation (bracketing `tracker day_rotated` markers, then `onRotation` so `init.js` can replay state), `0700`/`0600` permissions, and the diagnostic log. File access goes through an injected `FileOps`; `init.js` passes `hs.fs`, the tests pass Node's `fs`.
 - `lib/format.js` — `line(ts, type, fields)` takes ordered `[key, value]` pairs so field order is stable; floats keep 14 significant digits, as the Lua tracker wrote them.
-- `lib/idle.js` — `step(state, now, idleTime, config)` returns `[state, events]`; `idle_start` and `active_resumed` timestamps are `now - idleTime`, not poll-quantized.
+- `lib/idle.js` — `step(state, now, idleTime, config)` returns `[state, events]`; `idle_start` and `active_resumed` timestamps are `now - idleTime`, not poll-quantized. An open idle period ends only when the sampled idle time goes down, so a slow HID counter or a late sample cannot split it.
 - `lib/title-debounce.js` — leading-edge per-window debounce for `window_title`. Every observation extends the suppression, so an animated title stays silent after its first frame; `window_focus` seeds it via `mark`.
 - `lib/denylist.js` — title scrubbing by bundle ID and regular expression. `lib/config.js` — defaults, merge and validation.
 

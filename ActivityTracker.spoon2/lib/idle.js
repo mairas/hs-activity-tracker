@@ -1,14 +1,17 @@
 // @ts-check
 // Idle state machine over (state, now, idleTime). See docs/design.md, "Idle handling".
 // Timestamps come from now - idleTime, so they are exact rather than poll-quantized.
+// An idle period ends only when the sampled idle time goes down: HIDIdleTime
+// is reset by input and by nothing else, while the derived start drifts when
+// the counter runs slower than the wall clock or a sample is handled late.
 
-/** @typedef {{ lastLoggedIdleStart: number | null }} IdleState */
+/** @typedef {{ lastLoggedIdleStart: number | null, lastIdleTime: number }} IdleState */
 /** @typedef {{ type: 'idle_start' | 'active_resumed', ts: number }} IdleEvent */
-/** @typedef {{ idleMinThresholdSeconds: number, idleTimestampToleranceSeconds: number }} IdleConfig */
+/** @typedef {{ idleMinThresholdSeconds: number }} IdleConfig */
 
 /** @returns {IdleState} */
 function initialState() {
-  return { lastLoggedIdleStart: null }
+  return { lastLoggedIdleStart: null, lastIdleTime: 0 }
 }
 
 /**
@@ -25,17 +28,17 @@ function step(state, now, idleTime, config) {
 
   if (last === null) {
     return idleNow
-      ? [{ lastLoggedIdleStart: idleStart }, [{ type: 'idle_start', ts: idleStart }]]
-      : [{ lastLoggedIdleStart: null }, []]
+      ? [{ lastLoggedIdleStart: idleStart, lastIdleTime: idleTime }, [{ type: 'idle_start', ts: idleStart }]]
+      : [{ lastLoggedIdleStart: null, lastIdleTime: idleTime }, []]
   }
-  if (Math.abs(idleStart - last) <= config.idleTimestampToleranceSeconds) {
-    return [{ lastLoggedIdleStart: last }, []]
+  if (idleTime >= state.lastIdleTime) {
+    return [{ lastLoggedIdleStart: last, lastIdleTime: idleTime }, []]
   }
   /** @type {IdleEvent[]} */
   const events = [{ type: 'active_resumed', ts: idleStart }]
-  if (!idleNow) return [{ lastLoggedIdleStart: null }, events]
+  if (!idleNow) return [{ lastLoggedIdleStart: null, lastIdleTime: idleTime }, events]
   events.push({ type: 'idle_start', ts: idleStart })
-  return [{ lastLoggedIdleStart: idleStart }, events]
+  return [{ lastLoggedIdleStart: idleStart, lastIdleTime: idleTime }, events]
 }
 
 module.exports = { initialState, step }

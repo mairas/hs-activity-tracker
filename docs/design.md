@@ -66,12 +66,11 @@ Tradeoff: when a noisy stream eventually settles, the final stable title is part
 
 Polled by a single 15s timer.
 
-**State variable:** `last_logged_idle_start` (timestamp or `nil`).
+**State variables:** `last_logged_idle_start` (timestamp or `nil`) and `last_idle_time`, the `idleTime()` of the previous sample.
 
 **Constants:**
 - `poll_interval = 15s`
 - `idle_min_threshold = 15s` (avoid logging trivial sub-tick blips)
-- `tolerance = 2s` (timestamp jitter on the same idle stretch)
 
 **Each tick:**
 1. Compute `current_idle_start = now - idleTime()`. This is the precise timestamp of the last HID input.
@@ -79,11 +78,16 @@ Polled by a single 15s timer.
    - If `idleTime() >= idle_min_threshold`: emit `idle_start` with `ts = current_idle_start`. Set `last_logged_idle_start = current_idle_start`.
    - Else: do nothing.
 3. If `last_logged_idle_start` is set:
-   - If `|current_idle_start - last_logged_idle_start| <= tolerance`: still in the same idle stretch. Do nothing.
-   - Else (input happened since the last tick):
+   - If `idleTime() >= last_idle_time`: still in the same idle stretch. Do nothing; `last_logged_idle_start` keeps the value from when the period opened.
+   - Else (idle time went down, so input happened since the last tick):
      - Emit `active_resumed` with `ts = current_idle_start`.
      - If `idleTime() >= idle_min_threshold` (user went idle again between ticks): emit a new `idle_start` with `ts = current_idle_start` and set `last_logged_idle_start = current_idle_start`.
      - Else: clear `last_logged_idle_start`.
+4. Set `last_idle_time = idleTime()`.
+
+**Why idle time and not the derived start:** HIDIdleTime goes down on input and on nothing else, but it does not advance in step with the wall clock. While the screen is locked it gains about 14 s per 15 s poll, so `current_idle_start` creeps forward about 1 s per tick; a sample handled late (the `ioreg` result is awaited) shifts it the same way. Comparing derived starts against a fixed tolerance would split one locked-screen idle period into hundreds of `active_resumed`/`idle_start` pairs a few seconds apart; comparing idle times does not.
+
+**Limit:** input followed by a longer quiet stretch than the previous sample's idle time, all between two samples, is not seen. With 15 s polls and a period that opens at 15 s or more, that needs a sample whose timer fires late in awake time, such as after a main-thread stall or timer coalescing. Sleep does not cause it, because HIDIdleTime stops during sleep too. The input is lost and the period continues with its original start.
 
 **Properties:**
 - Both `idle_start.ts` and `active_resumed.ts` are precise (derived from `idleTime()`), not poll-quantized. Detection latency is at most one poll interval but stored timestamps are accurate.
@@ -142,7 +146,6 @@ The `tracker` event preceding the replayed state lines signals to consumers that
 | `pollIntervalSeconds` | `15` |
 | `heartbeatIntervalSeconds` | `300` |
 | `idleMinThresholdSeconds` | `15` |
-| `idleTimestampToleranceSeconds` | `2` |
 | `windowTitleDebounceSeconds` | `2` |
 | `logDir` | `~/.local/share/hs-activity-tracker/events` |
 | `diagnosticLog` | `~/.local/share/hs-activity-tracker/tracker.log` |

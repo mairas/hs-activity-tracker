@@ -6,7 +6,6 @@ const DEFAULTS = Object.freeze({
   pollIntervalSeconds: 15,
   heartbeatIntervalSeconds: 300,
   idleMinThresholdSeconds: 15,
-  idleTimestampToleranceSeconds: 2,
   // Coalesces animated window titles into one event per burst; 0 disables.
   windowTitleDebounceSeconds: 2,
   logDir: '~/.local/share/hs-activity-tracker/events',
@@ -21,7 +20,6 @@ const DEFAULTS = Object.freeze({
  *   pollIntervalSeconds: number,
  *   heartbeatIntervalSeconds: number,
  *   idleMinThresholdSeconds: number,
- *   idleTimestampToleranceSeconds: number,
  *   windowTitleDebounceSeconds: number,
  *   logDir: string,
  *   diagnosticLog: string,
@@ -51,8 +49,7 @@ function merge(overrides = {}) {
 function validate(config) {
   const errors = []
   for (const key of /** @type {const} */ ([
-    'pollIntervalSeconds', 'heartbeatIntervalSeconds',
-    'idleMinThresholdSeconds', 'idleTimestampToleranceSeconds',
+    'pollIntervalSeconds', 'heartbeatIntervalSeconds', 'idleMinThresholdSeconds',
   ])) {
     const v = config[key]
     if (typeof v !== 'number' || !(v > 0)) errors.push(`${key} must be a positive number`)
