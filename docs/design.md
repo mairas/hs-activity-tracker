@@ -37,7 +37,7 @@ All timestamps are **UTC**, ISO 8601 with `Z` suffix, millisecond precision. Raw
 | `window_title` | `app`, `bundle_id`, `window_id`, `title` | The currently focused window's title text changes (browser tab switch, save indicator, terminal command change). |
 | `idle_start` | `idle_started_at` (= `ts`) | User input ceased; `ts` is the precise timestamp of the last HID input (`now - idleTime()`). |
 | `active_resumed` | `resumed_at` (= `ts`) | User input resumed after an idle period; `ts` is the precise timestamp of that input. |
-| `heartbeat` | `idle_seconds`, `focused_app`, `focused_title` | Liveness signal every 5 minutes regardless of activity. |
+| `heartbeat` | `idle_seconds`, `focused_app`, `focused_title` | Liveness signal every 5 minutes regardless of activity. `idle_seconds` is whole seconds, or `null` when the idle sample failed. |
 | `system` | `event` ∈ {`screen_locked`, `screen_unlocked`, `will_sleep`, `did_wake`, `screen_on`, `screen_off`} | From `hs.power.on`. |
 | `tracker` | `event` ∈ {`started`, `stopped`, `reloaded`, `day_rotated`} | Lifecycle bookends. See *File self-containment*. |
 
