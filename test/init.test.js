@@ -44,7 +44,7 @@ const hsStub = {
       let fd
       try { fd = fs.openSync(p, flags, mode) } catch (e) {
         const err = /** @type {NodeJS.ErrnoException} */ (e)
-        stub.lastError = { code: err.code ?? 'EIO', message: err.message }
+        stub.lastError = { code: err.code ?? 'EIO', message: err.message.replace(/^\w+: /, '') }
         return null
       }
       return {
@@ -123,3 +123,22 @@ for (const [reason, event] of [['reload', 'reloaded'], ['quit', 'stopped']]) {
     assert.equal(last?.event, event)
   })
 }
+
+test('an open failure logs the hs.fs error code and message', async () => {
+  fs.mkdirSync(`${tmp}/events/${new Date().toISOString().slice(0, 10)}.jsonl`, { recursive: true })
+  start()
+  await settle()
+  assert.match(diagLines()[0], /cannot open \S+\.jsonl: EISDIR: illegal operation on a directory/)
+})
+
+test('an open failure without hs.fs.lastError logs unknown error', async () => {
+  const open = hsStub.fs.open
+  hsStub.fs.open = (p, flags, mode) => p.endsWith('.jsonl') ? null : open(p, flags, mode)
+  try {
+    start()
+    await settle()
+  } finally {
+    hsStub.fs.open = open
+  }
+  assert.match(diagLines()[0], /cannot open \S+\.jsonl: unknown error$/)
+})

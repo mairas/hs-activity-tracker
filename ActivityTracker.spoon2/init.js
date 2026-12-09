@@ -34,7 +34,10 @@ const hsFileOps = {
   },
   openAppend(path, mode) {
     const file = hs.fs.open(path, 'a', mode)
-    if (!file) return String(hs.fs.lastError)
+    if (!file) {
+      const error = hs.fs.lastError
+      return error ? `${error.code}: ${error.message}` : 'unknown error'
+    }
     file.setPermissions(mode)
     return {
       write: text => file.write(text) && file.flush(),
