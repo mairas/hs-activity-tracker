@@ -9,14 +9,16 @@ Record macOS desktop and application activity to a local append-only event log s
 
 ## Architecture
 
-A single Hammerspoon Spoon loaded from `~/.hammerspoon/init.lua`:
+A single Hammerspoon 2 Spoon, loaded from the config's `init.js`:
 
-- **Location:** `~/.hammerspoon/Spoons/ActivityTracker.spoon/`, symlinked from this repo so edits are live.
+- **Location:** `Spoons/ActivityTracker` in the Hammerspoon 2 config directory, a symlink to `ActivityTracker.spoon2/` in this repo so edits are live after a reload.
 - **Components (internal):**
-  - **Watchers** — thin wrappers around `hs.application.watcher`, `hs.window.filter`, and `hs.caffeinate.watcher`. Each translates OS callbacks into normalized event records and hands them to the writer.
-  - **Idle detector** — single `hs.timer` ticking every 15s. Implements the idle-state machine (see *Idle handling* below) and emits a liveness heartbeat every 5 minutes.
-  - **Writer** — owns the open JSONL file handle. Formats events, flushes on every write, rotates by UTC date, enforces the title denylist.
-- **Pure-Lua boundary:** all formatting, denylist matching, idle-state-machine logic, and file-path computation live in `lib/` modules that import nothing from `hs.*` and can be unit-tested with `busted`. Only the top-level Spoon `init.lua` touches Hammerspoon APIs.
+  - **Watchers** — thin wrappers around `hs.application.on("didActivate")`, an `hs.windowfilter`, and `hs.power.on`. Each translates OS callbacks into normalized event records and hands them to the writer.
+  - **Idle detector** — an `hs.timer` ticking every 15s that reads the HID idle time and runs the idle-state machine (see *Idle handling* below), and a second timer for the liveness heartbeat every 5 minutes.
+  - **Writer** — owns the open JSONL file handle. Formats events, flushes on every write, rotates by UTC date.
+- **Pure boundary:** formatting, denylist matching, the idle state machine, config validation, `ioreg` parsing and the writer's rotation logic live in `lib/` modules that use nothing from `hs.*` and are unit-tested with `node --test`. Only `init.js` touches Hammerspoon APIs.
+
+**Idle time source:** Hammerspoon 2 has no `idleTime()`. Each sample runs `ioreg -c IOHIDSystem -d 1 -r` through `hs.task` and reads `HIDIdleTime`, nanoseconds since the last keyboard, mouse or trackpad input (the counter `idleTime()` read in Hammerspoon 1). A sample takes about 20 ms. Below, `idleTime()` means this value in seconds.
 
 ## Event schema
 
@@ -33,10 +35,10 @@ All timestamps are **UTC**, ISO 8601 with `Z` suffix, millisecond precision. Raw
 | `app_focus` | `app`, `bundle_id`, `pid` | Frontmost application changes (different bundle ID becomes frontmost). |
 | `window_focus` | `app`, `bundle_id`, `window_id`, `title` | A different window gains keyboard focus (within or across apps). Includes the current title for self-contained context. |
 | `window_title` | `app`, `bundle_id`, `window_id`, `title` | The currently focused window's title text changes (browser tab switch, save indicator, terminal command change). |
-| `idle_start` | `idle_started_at` (= `ts`) | User input ceased; `ts` is the precise timestamp of the last HID input (`now - hs.host.idleTime()`). |
+| `idle_start` | `idle_started_at` (= `ts`) | User input ceased; `ts` is the precise timestamp of the last HID input (`now - idleTime()`). |
 | `active_resumed` | `resumed_at` (= `ts`) | User input resumed after an idle period; `ts` is the precise timestamp of that input. |
 | `heartbeat` | `idle_seconds`, `focused_app`, `focused_title` | Liveness signal every 5 minutes regardless of activity. |
-| `system` | `event` ∈ {`screen_locked`, `screen_unlocked`, `will_sleep`, `did_wake`, `screen_on`, `screen_off`} | From `hs.caffeinate.watcher`. |
+| `system` | `event` ∈ {`screen_locked`, `screen_unlocked`, `will_sleep`, `did_wake`, `screen_on`, `screen_off`} | From `hs.power.on`. |
 | `tracker` | `event` ∈ {`started`, `stopped`, `reloaded`, `day_rotated`} | Lifecycle bookends. See *File self-containment*. |
 
 ### Title denylist
@@ -56,7 +58,7 @@ All timestamps are **UTC**, ISO 8601 with `Z` suffix, millisecond precision. Raw
 
 ### Title debounce
 
-Animated titles (CLI spinner glyphs, browser progress counters, save indicators) make `hs.window.filter`'s `windowTitleChanged` callback fire many times per second. To keep the event log readable, `window_title` is debounced per `window_id`: a change is emitted only if **no other observation** (emitted or suppressed) landed within `window_title_debounce_seconds` (default 2 s). Each observation extends the suppression, so a sustained sub-debounce stream stays silent indefinitely after its first frame; an isolated change followed by silence emits immediately. `window_focus` events seed the same observation timestamp so the post-focus animation burst is suppressed correctly. Setting `window_title_debounce_seconds = 0` disables suppression for users who want the raw stream.
+Animated titles (CLI spinner glyphs, browser progress counters, save indicators) make the window filter's `windowTitleChanged` callback fire many times per second. To keep the event log readable, `window_title` is debounced per `window_id`: a change is emitted only if **no other observation** (emitted or suppressed) landed within `windowTitleDebounceSeconds` (default 2 s). Each observation extends the suppression, so a sustained sub-debounce stream stays silent indefinitely after its first frame; an isolated change followed by silence emits immediately. `window_focus` events seed the same observation timestamp so the post-focus animation burst is suppressed correctly. Setting `windowTitleDebounceSeconds: 0` disables suppression for users who want the raw stream.
 
 Tradeoff: when a noisy stream eventually settles, the final stable title is part of the burst and is therefore suppressed — its value is lost until the next genuine change. That's the cost of leading-edge debounce; capturing the settled title would require a trailing-edge timer-flush variant that we judged not worth the added complexity.
 
@@ -72,15 +74,15 @@ Polled by a single 15s timer.
 - `tolerance = 2s` (timestamp jitter on the same idle stretch)
 
 **Each tick:**
-1. Compute `current_idle_start = now - hs.host.idleTime()`. This is the precise timestamp of the last HID input.
+1. Compute `current_idle_start = now - idleTime()`. This is the precise timestamp of the last HID input.
 2. If `last_logged_idle_start` is `nil`:
-   - If `hs.host.idleTime() >= idle_min_threshold`: emit `idle_start` with `ts = current_idle_start`. Set `last_logged_idle_start = current_idle_start`.
+   - If `idleTime() >= idle_min_threshold`: emit `idle_start` with `ts = current_idle_start`. Set `last_logged_idle_start = current_idle_start`.
    - Else: do nothing.
 3. If `last_logged_idle_start` is set:
    - If `|current_idle_start - last_logged_idle_start| <= tolerance`: still in the same idle stretch. Do nothing.
    - Else (input happened since the last tick):
      - Emit `active_resumed` with `ts = current_idle_start`.
-     - If `hs.host.idleTime() >= idle_min_threshold` (user went idle again between ticks): emit a new `idle_start` with `ts = current_idle_start` and set `last_logged_idle_start = current_idle_start`.
+     - If `idleTime() >= idle_min_threshold` (user went idle again between ticks): emit a new `idle_start` with `ts = current_idle_start` and set `last_logged_idle_start = current_idle_start`.
      - Else: clear `last_logged_idle_start`.
 
 **Properties:**
@@ -108,7 +110,7 @@ tracker.log    # diagnostic log (errors, rotation events) — not the event stre
 
 **Write discipline:**
 - `\n`-terminated JSON, no pretty printing.
-- `io.write` + `f:flush()` on every event. Crash safety beats throughput at this volume.
+- Write and flush on every event. Crash safety beats throughput at this volume.
 - Append mode (`"a"`); safe across reloads.
 
 **Retention:** none in v1. ~1–5 MB/day uncompressed; ~1–2 GB/year worst case. Compression of old files can be added later.
@@ -125,7 +127,7 @@ Every JSONL file is analyzable in isolation, without reading earlier files.
 2. Replayed current state, using the normal event types:
    - `app_focus` for the current frontmost app
    - `window_focus` for the currently focused window (if any)
-   - `idle_start` if `hs.host.idleTime() >= idle_min_threshold` at start time
+   - `idle_start` for an idle period already in progress: after a day rotation, the open period with its original start; at `started`, the first idle sample (taken right after the replay) opens it if the user is idle
 
 The `tracker` event preceding the replayed state lines signals to consumers that what follows is state replay, not a real transition. Consumers that count transitions should suppress events immediately following a lifecycle marker, or dedup adjacent identical events.
 
@@ -133,49 +135,41 @@ The `tracker` event preceding the replayed state lines signals to consumers that
 
 ## Configuration & lifecycle
 
-**Config table** at the top of the Spoon (defaults), overridable by a gitignored `config.local.lua`:
+**Config:** defaults in `lib/config.js`, overridden by the object passed to `start()`:
 
 | Key | Default |
 |---|---|
-| `poll_interval_seconds` | `15` |
-| `heartbeat_interval_seconds` | `300` |
-| `idle_min_threshold_seconds` | `15` |
-| `idle_timestamp_tolerance_seconds` | `2` |
-| `log_dir` | `~/.local/share/hs-activity-tracker/events` |
-| `diagnostic_log` | `~/.local/share/hs-activity-tracker/tracker.log` |
-| `title_denylist_bundle_ids` | 1Password bundles, system password agent, etc. |
-| `title_denylist_patterns` | `{"Private Browsing", "Incognito"}` |
-| `window_filter_options` | `{visible = true}` |
+| `pollIntervalSeconds` | `15` |
+| `heartbeatIntervalSeconds` | `300` |
+| `idleMinThresholdSeconds` | `15` |
+| `idleTimestampToleranceSeconds` | `2` |
+| `windowTitleDebounceSeconds` | `2` |
+| `logDir` | `~/.local/share/hs-activity-tracker/events` |
+| `diagnosticLog` | `~/.local/share/hs-activity-tracker/tracker.log` |
+| `titleDenylistBundleIds` | `["com.apple.SecurityAgent"]` |
+| `titleDenylistPatterns` | `["Private Browsing", "Incognito"]` (regular expressions) |
 
 **Lifecycle:**
 
-- Loaded from `~/.hammerspoon/init.lua`:
+- Loaded from the Hammerspoon 2 config's `init.js`:
   ```
-  hs.loadSpoon("ActivityTracker")
-  spoon.ActivityTracker:start()
+  hs.spoons.load("ActivityTracker").start()
   ```
-- `:start()` — verifies/creates the log directory with `0700`, opens today's file, emits the `tracker started` lifecycle event followed by state replay, wires watchers, starts timers. Idempotent.
-- `:stop()` — emits `tracker stopped`, tears down watchers/timers, closes the file. Idempotent.
-- `hs.shutdownCallback` — registered on `:start()`. Fires on Hammerspoon reload and quit. Emits `tracker reloaded` (on reload) or `tracker stopped` (on quit), then closes the handle.
+- `start(overrides)` — validates the config, emits `tracker started` followed by state replay (creating the log directory `0700` and today's file `0600` on that first write), wires watchers, starts timers, and takes the first idle sample. Does nothing if already running.
+- `stop(event)` — emits `tracker <event>` (`stopped` by default), tears down watchers and timers, closes the file. Does nothing if not running.
+- `shutdown(reason)` — called by `hs.spoons` before the config is torn down; emits `tracker reloaded` on a reload and `tracker stopped` on quit.
 
 **Error handling:**
-- All watcher callbacks wrapped in `pcall`. Errors logged to the diagnostic log; Hammerspoon never crashes due to this Spoon.
-- If the event file cannot be opened, log the error to the diagnostic log and retry on the next event. Do not drop events silently except as a last resort.
+- Watcher and timer callbacks catch exceptions and log them to the diagnostic log and the Hammerspoon console; Hammerspoon never sees an exception from this Spoon.
+- If the event file cannot be opened, the error and the dropped event go to the diagnostic log, and the next event tries again.
 
 ## Testing
 
-**Unit-testable (pure Lua, runnable via `busted`):**
+**Unit tests** (`node --test`, `./run test`) cover the `lib/` modules: event formatting, the idle state machine over synthetic `(now, idleTime)` samples, the title debounce, denylist matching, config validation, `ioreg` parsing, and the writer (permissions, rotation, replay ordering, open failures) against a temporary directory.
 
-- Event record formatting (`lib/format.lua`)
-- Idle state machine, given a synthetic sequence of `(now, idleTime)` samples (`lib/idle.lua`)
-- Title denylist matching (`lib/denylist.lua`)
-- File path / rotation date computation (`lib/paths.lua`)
+**Integration testing (manual):** with `tail -f` on the current JSONL file, switch apps and windows, change a window title, go idle and come back, lock and unlock the screen, and reload the config; each should produce the events in *Event schema*, and the reload should end with `tracker reloaded` followed by `tracker started` and the replay.
 
-These modules import nothing from `hs.*`. The Spoon's `init.lua` is the only file with Hammerspoon dependencies.
-
-**Integration testing (manual):** a checklist in the repo README walks through switching apps/windows, going idle, locking the screen, and reloading Hammerspoon, with the expected events to observe via `tail -f` on the current JSONL file.
-
-**CI:** none in v1. Add GitHub Actions running `busted` if the pure-Lua surface grows.
+**CI:** none.
 
 ## Out of scope (v1)
 

@@ -1,55 +1,49 @@
 # hs-activity-tracker
 
-A Hammerspoon Spoon that records macOS desktop and application activity to a local JSONL event log for personal history and analysis.
+A [Hammerspoon 2](https://github.com/Hammerspoon/Hammerspoon2) Spoon that records macOS desktop and application activity to a local JSONL event log for personal history and analysis.
 
-Capture only. Reporting and aggregation are intentionally out of scope and may live in a separate project later.
+Capture only. Reporting and aggregation are intentionally out of scope; `analysis/` holds a few stdlib scripts over the log.
 
 See [docs/design.md](docs/design.md) for the design and event schema.
 
 ## Install
 
-Symlink the Spoon into your Hammerspoon directory and load it from `init.lua`:
+Hammerspoon 2 loads Spoons from `Spoons/` in its config directory. Link the Spoon there under its name:
 
 ```sh
-ln -s "$(pwd)/ActivityTracker.spoon" ~/.hammerspoon/Spoons/ActivityTracker.spoon
+ln -s "$(pwd)/ActivityTracker.spoon2" ~/.config/Hammerspoon2/Spoons/ActivityTracker
 ```
 
-Then add to `~/.hammerspoon/init.lua`:
+Then add to the config's `init.js`:
 
-```lua
-hs.loadSpoon("ActivityTracker")
-spoon.ActivityTracker:start()
+```js
+hs.spoons.load("ActivityTracker").start()
 ```
 
-Reload Hammerspoon (menu bar → Reload Config, or `hs.reload()` in the console).
+Reload the config. Events stream to `~/.local/share/hs-activity-tracker/events/<YYYY-MM-DD>.jsonl`; tracker diagnostics (errors, drops) go to `~/.local/share/hs-activity-tracker/tracker.log`.
 
-Events stream to `~/.local/share/hs-activity-tracker/events/<YYYY-MM-DD>.jsonl`. Tracker diagnostics (errors, drops) land in `~/.local/share/hs-activity-tracker/tracker.log`.
+Hammerspoon 2 needs Accessibility permission for window events.
 
 ## Configuration
 
-Defaults are at the top of `ActivityTracker.spoon/init.lua`. To override, create `ActivityTracker.spoon/config.local.lua` (gitignored) that returns a table:
+Defaults are in `ActivityTracker.spoon2/lib/config.js`. Pass overrides to `start()`; keys you don't set keep their defaults, and list values replace the default list:
 
-```lua
-return {
-  poll_interval_seconds = 30,
-  title_denylist_patterns = { "Private Browsing", "Incognito", "Banking" },
-}
+```js
+hs.spoons.load("ActivityTracker").start({
+  pollIntervalSeconds: 30,
+  titleDenylistPatterns: ["Private Browsing", "Incognito", "Banking"],
+})
 ```
 
-Keys you don't set fall back to defaults. Reload Hammerspoon to apply changes.
+Denylist patterns are JavaScript regular-expression sources.
 
 ## Development
 
-All development commands live in `./run`:
-
 ```sh
-./run deps    # install Lua 5.4 + luarocks (Homebrew) and busted (into .luarocks/)
-./run test    # run busted tests
+./run setup   # npm install; link hammerspoon.d.ts from the installed app
+./run test    # node --test unit tests, then the analysis checks
+./run check   # type-check with tsc against hammerspoon.d.ts
 ./run help    # list commands
 ```
 
-Unit tests cover the pure-Lua libraries under `ActivityTracker.spoon/lib/`. Hammerspoon-integrated code (the top-level Spoon `init.lua`) is verified by running through the event scenarios documented in [docs/design.md](docs/design.md) (see *Event schema* and *Testing*).
-
-## Status
-
-v1 (capture only). Active development.
+The Spoon is plain JavaScript with `// @ts-check`; there is no build step. Unit tests cover the pure modules in `ActivityTracker.spoon2/lib/`. `init.js`, the only file using `hs.*`, is verified by running through the scenarios in [docs/design.md](docs/design.md) (see *Testing*).
